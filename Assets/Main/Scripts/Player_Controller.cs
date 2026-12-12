@@ -20,17 +20,24 @@ public class Player_Controller : MonoBehaviour
     [Header("References")]
     [SerializeField] private Camera mainCamera;
     [SerializeField] private CharacterController characterController;
+    [SerializeField] private GameObject databaseUI;
+    [SerializeField] private GameObject scanUI;
+    [SerializeField] private GameObject playerUI;
+    [SerializeField] private GameObject FOVCone;
 
     private InputAction moveInput;
     private InputAction runInput;
     private InputAction jumpInput;
     private InputAction lookInput;
+    private InputAction databaseInput;
+    private InputAction scanInput;
 
     [Header("Debug")]
     [SerializeField] private float currentMoveSpeed = 0f;
     [SerializeField] private Vector3 moveDirection = Vector3.zero;
     [SerializeField] private float lookAngle = 0f;
-    [SerializeField] private bool jumped = false;
+    [SerializeField] public bool isScanUIOpen = false;
+    [SerializeField] private bool isDatabaseUIOpen = false;
 
     [Header("Logs")]
     [SerializeField] private bool wasMoving = false;
@@ -48,6 +55,8 @@ public class Player_Controller : MonoBehaviour
         runInput = InputSystem.actions.FindAction("Sprint");
         jumpInput = InputSystem.actions.FindAction("Jump");
         lookInput = InputSystem.actions.FindAction("Look");
+        databaseInput = InputSystem.actions.FindAction("PIE Database");
+        scanInput = InputSystem.actions.FindAction("PIE Scan");
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
@@ -55,22 +64,35 @@ public class Player_Controller : MonoBehaviour
         currentMoveSpeed = WalkSpeed;
 
         jumpInput.started += Jumped;
+
+        databaseInput.started += ToggleDatabase;
+        scanInput.started += ToggleScan;
+
+        databaseUI.SetActive(false);
+        scanUI.SetActive(false);
     }
     #endregion
 
     #region Void Update
     private void Update()
     {
+        // Stop player movement and looking whilst using PIE
+        if (isDatabaseUIOpen)
+        {
+            currentMoveSpeed = 0f;
+            moveDirection = Vector3.zero;
+            return;
+        }
+
         Vector2 moveVector = moveInput.ReadValue<Vector2>();
         Vector2 lookVector = lookInput.ReadValue<Vector2>();
-
-        if (!characterController.isGrounded)
-            jumped = false;
 
         currentMoveSpeed = runInput.IsPressed() ? RunningSpeed : WalkSpeed;
 
         HandleMovement(moveVector);
         HandleLooking(lookVector);
+
+        FOVCone.SetActive(isScanUIOpen);
     }
     #endregion
 
@@ -142,11 +164,74 @@ public class Player_Controller : MonoBehaviour
     #region Jump
     private void Jumped(InputAction.CallbackContext _)
     {
-        if (characterController.isGrounded)
+        if (!isDatabaseUIOpen && characterController.isGrounded)
         {
             jumpRequested = true;
         }
     }
+    #endregion
+
+    #region PIE Controls
+    private void ToggleDatabase(InputAction.CallbackContext _)
+    {
+        TogglePIE(databaseUI);
+        isDatabaseUIOpen = databaseUI.activeSelf;
+    }
+
+    private void ToggleScan(InputAction.CallbackContext _)
+    {
+        TogglePIE(scanUI);
+        isScanUIOpen = scanUI.activeSelf;
+    }
+
+    private void TogglePIE(GameObject targetUI)
+    {
+        // If this UI is already open, close it and return to player HUD
+        if (targetUI.activeSelf)
+        {
+            ClosePIE();
+            jumpRequested = false;
+        }
+        else
+        {
+            // Close all UI first
+            databaseUI.SetActive(false);
+            scanUI.SetActive(false);
+            playerUI.SetActive(false);
+
+            // Open the selected menu
+            targetUI.SetActive(true);
+
+            // Unlock and show mouse if the Database UI is open
+            if (targetUI == databaseUI)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            
+
+            Debug.Log("PIE UI Opened");
+        }
+    }
+
+    private void ClosePIE()
+    {
+        databaseUI.SetActive(false);
+        scanUI.SetActive(false);
+        playerUI.SetActive(true);
+
+        // Lock and hide mouse
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+
+        // Allow player movement again
+        isDatabaseUIOpen = false;
+        isScanUIOpen = false;
+        jumpRequested = false;
+
+        Debug.Log("PIE UI Closed");
+    }
+
     #endregion
 
     #region Debug Logs
